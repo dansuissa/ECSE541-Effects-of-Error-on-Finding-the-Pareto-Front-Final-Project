@@ -67,7 +67,9 @@ def pareto_mask(err, lat):
 
 def pareto_front(df, err_col=ERR, lat_col=LAT):
     """Non-dominated rows of df, sorted by error."""
-    return df[pareto_mask(df[err_col], df[lat_col])].sort_values([err_col, lat_col])
+    ec = df[err_col]
+    lc = df[lat_col]
+    return df[pareto_mask(ec, lc)].sort_values([err_col, lat_col])
 
 
 # ---------------------------------------------------------- normalization
