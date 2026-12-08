@@ -65,49 +65,59 @@ def run_experiments(df: pd.DataFrame, ops: np.ndarray, out_dir: Path) -> pd.Data
                 error = df["error"]
                 latency_error = df[col] - df["latency"]
                 itr = search_alg()
+                itr2 = itr.copy()
                 #itr contains len(itr) pareto fronts, from iterations 0 to the final one
+                for j in range(len(itr)):
+                    cur_set = itr[j]
+                    for i in range(len(cur_set)):
+                        cur_id = op_to_id[5*5*5*5*5*cur_set[i][0]+5*5*5*5*cur_set[i][1]+5*5*5*cur_set[i][2]+5*5*cur_set[i][3]+5*cur_set[i][4]+cur_set[i][5]]
+                        cur_set[i] = cur_id
+                    itr[j] = rf.evaluate_selection(df, col, bounds=bounds, subset_ids=cur_set)
 
+
+                err_col = "error"
+                lat_col = "latency"
+                id_col = "arch_id"
+                view = df
+                fig, ax = plt.subplots(figsize=(7.5, 5))
+                ax.scatter(view[lat_col], view[err_col], s=3, c="#cfcfcf", label="All networks", rasterized=True)
+                t = rf.pareto_front(df, err_col, lat_col)
+                ax.step(t[lat_col], t[err_col], where="post", color="#1f4e8c", lw=1.6)
+                ax.scatter(t[lat_col], t[err_col], s=22, color="#1f4e8c", label=f"True front ({len(t)})", zorder=3)
                 
-                print(len(itr))
+                p = df[df.index.isin(itr2[-1])]
+                miss = t[~t[id_col].isin(p[id_col])]
+                ax.scatter(p[lat_col], p[err_col], s=34, facecolors="none", edgecolors="#c0392b",
+                            lw=1.2, label=f"Picked with corrupted latency ({len(p)})", zorder=4)
+                ax.scatter(miss[lat_col], miss[err_col], s=30, marker="x", color="#555555",
+                            lw=1.2, label=f"Missed front networks ({len(miss)})", zorder=5)
+                ax.set_xlabel("Latency (ms)")
+                ax.set_ylabel("CIFAR-100 validation error (%)")
+                ax.set_title("Reference Pareto front")
+                ax.legend(frameon=False, fontsize=9)
+                fig.tight_layout()
+                fig.savefig(Path(__file__).resolve().parent / "results" / "part5" / "test.png", dpi=150)
+
+                plt.figure()
+                for key in itr[0].keys():
+                    if (key in ["n_selected", "n_true_front", "n_evaluated"]): continue
+                    plt.plot([d[key] for d in itr], label=key)
+
+                plt.xlabel("Iteration")
+                plt.ylabel("Value")
+                plt.legend()
+                plt.grid()
+                plt.show()
                 print("exiting")
                 exit(1)
-
-                # scores = rf.evaluate_selection(df, col, bounds=bounds)
-                # tau = float(kendalltau(true_lat, df[col].to_numpy()).statistic)
-                # records.append({
-                #     "mode": mode,
-                #     "rmse_ms": rmse,
-                #     "seed": seed,
-                #     "kendall_tau": tau,
-                #     **scores,
-                # })
                 df.drop(columns=[col], inplace=True)
 
-    # results_df = pd.DataFrame(records)
-    # csv_path = out_dir / "part4_matched_rmse_results.csv"
-    # results_df.to_csv(csv_path, index=False)
-    # print(f"Saved detailed results to {csv_path}")
-
-    # # Generate one visual example front at RMSE = 1.0 ms (seed 0) using Part 2's plot_fronts
-    # df["lat_op_bias_1ms"] = corruptor.corrupt(mode="op_bias", target_rmse=1.0, seed=0, clip_min=0.1)
-    # rf.plot_fronts(
-    #     df,
-    #     est_lat_col="lat_op_bias_1ms",
-    #     max_err=70,
-    #     path=out_dir / "part4_front_example.png",
-    #     title="Pareto selection under operation-biased latency error (RMSE = 1.0 ms, seed 0)",
-    # )
-    # df.drop(columns=["lat_op_bias_1ms"], inplace=True)
-    # print(f"Saved example front plot to {out_dir / 'part4_front_example.png'}")
-    # return results_df
-
-size = 100
 def search_alg():
     problem = MyProblem()
     algorithm = NSGA2(
-        pop_size=100,
+        pop_size=300,
         sampling=IntegerRandomSampling(),
-        crossover=SBX(prob=0.9, vtype=float, repair=RoundingRepair()),
+        crossover=SBX(prob=0.6, vtype=float, repair=RoundingRepair()),
         mutation=PM(vtype=float, repair=RoundingRepair())
     )
 
@@ -127,10 +137,7 @@ def search_alg():
              termination=None, seed=3, 
              verbose=False, display=None, callback=temp2, 
              return_least_infeasible=False, save_history=False)
-    iter.append(result.X)
     return iter
-    # print(iter)
-    # print("front:", result.X)
 
 
 def evaluate (vec):
