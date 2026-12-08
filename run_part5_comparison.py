@@ -86,10 +86,12 @@ def run_experiments(df: pd.DataFrame, ops: np.ndarray, out_dir: Path) -> pd.Data
                 ax.scatter(t[lat_col], t[err_col], s=22, color="#1f4e8c", label=f"True front ({len(t)})", zorder=3)
                 
                 p = df[df.index.isin(itr2[-1])]
+                p = p[rf.pareto_mask(p['error'], p['latency'])] #keep only the pareto-optimal of what this iteration returned
                 miss = t[~t[id_col].isin(p[id_col])]
-                ax.scatter(p[lat_col], p[err_col], s=34, facecolors="none", edgecolors="#c0392b",
-                            lw=1.2, label=f"Picked with corrupted latency ({len(p)})", zorder=4)
-                ax.scatter(miss[lat_col], miss[err_col], s=30, marker="x", color="#555555",
+                p2 = p[~p[id_col].isin(t[id_col])]#remove all elements already in the pareto front
+                ax.scatter(p2[lat_col], p2[err_col], s=34, facecolors="none", edgecolors="#c0392b",
+                            lw=1.2, label=f"Picked with corrupted latency ({len(p2)})", zorder=4)
+                ax.scatter(miss[lat_col], miss[err_col], s=50, marker="x", color="#FF20DE",
                             lw=1.2, label=f"Missed front networks ({len(miss)})", zorder=5)
                 ax.set_xlabel("Latency (ms)")
                 ax.set_ylabel("CIFAR-100 validation error (%)")
@@ -100,7 +102,7 @@ def run_experiments(df: pd.DataFrame, ops: np.ndarray, out_dir: Path) -> pd.Data
 
                 plt.figure()
                 for key in itr[0].keys():
-                    if (key in ["n_selected", "n_true_front", "n_evaluated"]): continue
+                    if (key in ["n_selected", "n_true_front", "n_evaluated", "precision", "near_recovery", "igd"]): continue
                     plt.plot([d[key] for d in itr], label=key)
 
                 plt.xlabel("Iteration")
@@ -115,9 +117,9 @@ def run_experiments(df: pd.DataFrame, ops: np.ndarray, out_dir: Path) -> pd.Data
 def search_alg():
     problem = MyProblem()
     algorithm = NSGA2(
-        pop_size=300,
+        pop_size=100,
         sampling=IntegerRandomSampling(),
-        crossover=SBX(prob=0.6, vtype=float, repair=RoundingRepair()),
+        crossover=SBX(prob=0.9, vtype=float, repair=RoundingRepair()),
         mutation=PM(vtype=float, repair=RoundingRepair())
     )
 
